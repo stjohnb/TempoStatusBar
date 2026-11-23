@@ -44,6 +44,6 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 # Secret Service without linking libdbus.
 keyring = { version = "4.2.0", default-features = false, features = ["v1", "zbus-secret-service-keyring-store"] }
 dirs = "7"
-clap = { version = "4.6.7", features = ["derive"] }
+clap = { version = "4.6.8", features = ["derive"] }
 rpassword = "7.5.5"
 thiserror = "2.0.21"
