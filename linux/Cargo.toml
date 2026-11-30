@@ -28,7 +28,7 @@ gui = ["dep:gtk4"]
 gtk4 = { version = "0.11.5", optional = true, features = ["v4_12"] }
 # Pure-Rust StatusNotifierItem tray (zbus, no libdbus): the "blocking" feature
 # gives a non-async API so the app needs no async runtime.
-ksni = { version = "0.3.7", default-features = false, features = ["blocking", "async-io"] }
+ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
 # "rustls-no-provider" rather than "rustls": the latter pulls in aws-lc-rs (a
 # C/cmake build that breaks the static musl artifact). The TLS config is built
 # in tempo.rs with the ring provider and webpki-roots and handed to reqwest
@@ -38,12 +38,12 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 webpki-roots = "1.0.12"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-toml = "1.2.1"
+toml = "1.2.3"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 # "v1" exposes the simple Entry API; the zbus store talks to the freedesktop
 # Secret Service without linking libdbus.
 keyring = { version = "4.2.0", default-features = false, features = ["v1", "zbus-secret-service-keyring-store"] }
 dirs = "7"
-clap = { version = "4.6.8", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 rpassword = "7.5.5"
 thiserror = "2.0.21"
