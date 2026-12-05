@@ -24,3 +24,22 @@ parallel shell commands that each `cd` into a different repo worktree race
 the same shell's working directory. Always use an explicit path per command
 (or a single `cd` immediately before the command it applies to) rather than
 relying on a prior `cd` having "stuck" for a later parallel call.
+
+## Shared Mac runner conventions
+
+The `[host, macos, tempo]` runners are self-hosted Intel Macs shared with other
+repos in the org, so a job must never change machine-global state.
+
+- No `sudo`, no `xcode-select`, no brew upgrades, and do not reintroduce
+  `maxim-lobanov/setup-xcode`: each repoints the global Xcode for other repos'
+  jobs. Use the job-scoped `DEVELOPER_DIR` `Select Xcode` step instead (see
+  [ci-cd.md](ci-cd.md#key-design-decisions)).
+- Guard tool installs (`command -v x || install`) and keep them user-scoped.
+- A runner user's global `~/.npmrc` may point at an unreachable registry and
+  makes `npm ci` die with a misleading "Exit handler never called!". Override
+  per project or per job (`npm_config_registry`); never edit the global file.
+- `xcodebuild -exportArchive` "Rsync failed" (exit 70) comes from a Homebrew
+  rsync 3.x ahead of `/usr/bin` on `PATH` (macOS ships openrsync). Prepend a
+  shim dir holding only a `rsync -> /usr/bin/rsync` symlink; never put brew's
+  bin first.
+- These Macs can drop a job mid-run ("runner lost communication") under load.

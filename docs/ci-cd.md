@@ -419,12 +419,21 @@ The release and PR workflows additionally **notarize and staple** the DMG so Gat
 
 **Notarization (release and PR workflows):**
 
-1. Decode `AC_API_KEY_P8_BASE64` to `$RUNNER_TEMP/AuthKey.p8`
+1. Preflight the three `AC_API_*` secrets (never printing a value): non-empty, key id and issuer id free of whitespace, `.p8` decodes from base64 to `$RUNNER_TEMP/AuthKey.p8` and contains one PEM private key header
 2. Sign the DMG itself with `codesign --sign "Developer ID Application: …" --timestamp` (notarytool will reject an unsigned container)
 3. Submit the DMG via `xcrun notarytool submit … --key … --key-id … --issuer … --wait --timeout 30m`
 4. Staple with `xcrun stapler staple` so the ticket is embedded in the DMG and Gatekeeper does not need to call home on first launch (staple and validate are each retried up to 4 times with 15s/30s/60s backoff, because Apple's CloudKit ticket endpoint occasionally drops connections with `NSURLErrorDomain -1005`)
 5. Re-verify with `xcrun stapler validate` and `spctl --assess --type open --context context:primary-signature` — this is the canonical end-user Gatekeeper check
 6. Post-run: delete the temporary keychain and `AuthKey.p8`
+
+The seven secrets are declared in SOPS in fleet-infra and pushed by its reconciler, so fix a value with `task actions-secrets:add` there (fleet-infra `docs/app-signing.md`), never in the Forgejo UI, which the reconciler overwrites.
+
+| Log line in `Notarize DMG` | Secret to re-declare |
+|---|---|
+| `<NAME> is empty` / `contains whitespace or a newline` | the named secret |
+| `AC_API_KEY_P8_BASE64 is not valid base64` / `does not decode to a PEM private key` | `AC_API_KEY_P8_BASE64` |
+| notarytool `HTTP status code: 401` (invalid credentials) | `AC_API_KEY_ID`, `AC_API_ISSUER_ID` or a `.p8` that belongs to another key |
+| notarytool `HTTP status code: 403` | none: the key's App Store Connect role lacks notarization access (needs Developer or higher) |
 
 **Why App Store Connect API key instead of an app-specific password?** API keys are revocable per-key without rotating the Apple ID, scoped to a single role, and work headlessly without 2FA flows. App-specific passwords work with `notarytool` too but are tied to the Apple ID and more painful to rotate.
 

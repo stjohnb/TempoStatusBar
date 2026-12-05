@@ -225,7 +225,7 @@ jobs:
         grep -q 'flags=.*runtime' <<<"$SIG_INFO" \
           || { echo "❌ Hardened Runtime flag not present in signature"; exit 1; }
 
-        echo "✅ Code signature verified (Developer ID + Hardened Runtime; notarization happens on release tags only)"
+        echo "✅ Code signature verified (Developer ID + Hardened Runtime; notarization happens on PR and release builds only)"
 
     - name: Create DMG
       run: |

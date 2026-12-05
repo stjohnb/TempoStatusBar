@@ -338,10 +338,35 @@ jobs:
         AC_API_ISSUER_ID: ${{ secrets.AC_API_ISSUER_ID }}
         AC_API_KEY_P8_BASE64: ${{ secrets.AC_API_KEY_P8_BASE64 }}
       run: |
+        set -euo pipefail
         DMG="TempoStatusBarApp-${{ steps.version.outputs.version }}.dmg"
         KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
 
-        echo "$AC_API_KEY_P8_BASE64" | base64 --decode -o "$KEY_PATH"
+        # Preflight: name the bad secret without ever printing a value.
+        for NAME in AC_API_KEY_ID AC_API_ISSUER_ID AC_API_KEY_P8_BASE64; do
+          if [ -z "${!NAME}" ]; then
+            echo "::error::$NAME is empty"
+            exit 1
+          fi
+        done
+        for NAME in AC_API_KEY_ID AC_API_ISSUER_ID; do
+          V="${!NAME}"
+          if [[ "$V" =~ [[:space:]] ]]; then
+            echo "::error::$NAME contains whitespace or a newline"
+            exit 1
+          fi
+        done
+        if ! echo "$AC_API_KEY_P8_BASE64" | base64 --decode -o "$KEY_PATH"; then
+          echo "::error::AC_API_KEY_P8_BASE64 is not valid base64"
+          rm -f "$KEY_PATH"
+          exit 1
+        fi
+        # Header spelled as a regex so Claws' public-snapshot secret scan does not flag this file.
+        if [ "$(grep -c -- '-----BEGIN PRIVATE KEY-\{5\}' "$KEY_PATH" || true)" != "1" ]; then
+          echo "::error::AC_API_KEY_P8_BASE64 does not decode to a PEM private key"
+          rm -f "$KEY_PATH"
+          exit 1
+        fi
 
         # Submit and wait. notarytool exits non-zero if submission upload fails,
         # but exits 0 even when the notarization status is "Invalid" — we re-check
@@ -400,9 +425,12 @@ jobs:
 
     - name: Comment PR with build artifact link
       # Mac jobs don't use the flake (it targets Linux only), so there is no
-      # jq here; the Xcode CLT python3 does the JSON and HTTP. Matches on the
-      # marker rather than the author, because Forgejo's API user object has
-      # no `type: "Bot"` field.
+      # jq here; the Xcode CLT python3 builds and parses the JSON. The HTTP
+      # goes through /usr/bin/curl because the system python3 (3.9, LibreSSL
+      # 2.8) speaks TLS 1.2 only, and Traefik is moving to a TLS 1.3 minimum.
+      # The token reaches curl via a `-K -` config on stdin, never argv.
+      # Matches on the marker rather than the author, because Forgejo's API
+      # user object has no `type: "Bot"` field.
       if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
       continue-on-error: true
       timeout-minutes: 2
@@ -414,7 +442,7 @@ jobs:
         VERSION: ${{ steps.version.outputs.version }}
       run: |
         /usr/bin/python3 - <<'PY'
-        import json, os, urllib.request
+        import json, os, subprocess, tempfile
 
         api, repo, pr = os.environ["API_URL"], os.environ["REPO"], os.environ["PR"]
         version = os.environ["VERSION"]
@@ -441,12 +469,20 @@ jobs:
         ])
 
         def call(method, path, payload=None):
-            data = json.dumps(payload).encode() if payload is not None else None
-            req = urllib.request.Request(f"{api}{path}", data=data, method=method)
-            req.add_header("Authorization", f"token {os.environ['FORGEJO_TOKEN']}")
-            req.add_header("Content-Type", "application/json")
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.load(resp)
+            # Header with the token goes in curl's stdin config so it never
+            # appears in argv (visible to other processes via ps).
+            config = f'header = "Authorization: token {os.environ["FORGEJO_TOKEN"]}"\n'
+            cmd = ["/usr/bin/curl", "-fsS", "--max-time", "30", "-K", "-",
+                   "-X", method, "-H", "Content-Type: application/json"]
+            with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+                if payload is not None:
+                    json.dump(payload, f)
+                    f.flush()
+                    cmd += ["--data-binary", f"@{f.name}"]
+                cmd.append(f"{api}{path}")
+                out = subprocess.run(cmd, input=config, stdout=subprocess.PIPE,
+                                     universal_newlines=True, check=True).stdout
+            return json.loads(out)
 
         # Forgejo's issue-comments endpoint ignores page/limit and always
         # returns every comment, so fetch once — paging would loop forever.

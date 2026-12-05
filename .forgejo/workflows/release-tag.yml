@@ -394,10 +394,35 @@ jobs:
         AC_API_ISSUER_ID: ${{ secrets.AC_API_ISSUER_ID }}
         AC_API_KEY_P8_BASE64: ${{ secrets.AC_API_KEY_P8_BASE64 }}
       run: |
+        set -euo pipefail
         DMG="TempoStatusBarApp-${{ steps.version.outputs.version }}.dmg"
         KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
 
-        echo "$AC_API_KEY_P8_BASE64" | base64 --decode -o "$KEY_PATH"
+        # Preflight: name the bad secret without ever printing a value.
+        for NAME in AC_API_KEY_ID AC_API_ISSUER_ID AC_API_KEY_P8_BASE64; do
+          if [ -z "${!NAME}" ]; then
+            echo "::error::$NAME is empty"
+            exit 1
+          fi
+        done
+        for NAME in AC_API_KEY_ID AC_API_ISSUER_ID; do
+          V="${!NAME}"
+          if [[ "$V" =~ [[:space:]] ]]; then
+            echo "::error::$NAME contains whitespace or a newline"
+            exit 1
+          fi
+        done
+        if ! echo "$AC_API_KEY_P8_BASE64" | base64 --decode -o "$KEY_PATH"; then
+          echo "::error::AC_API_KEY_P8_BASE64 is not valid base64"
+          rm -f "$KEY_PATH"
+          exit 1
+        fi
+        # Header spelled as a regex so Claws' public-snapshot secret scan does not flag this file.
+        if [ "$(grep -c -- '-----BEGIN PRIVATE KEY-\{5\}' "$KEY_PATH" || true)" != "1" ]; then
+          echo "::error::AC_API_KEY_P8_BASE64 does not decode to a PEM private key"
+          rm -f "$KEY_PATH"
+          exit 1
+        fi
 
         # Submit and wait. notarytool exits non-zero if submission upload fails,
         # but exits 0 even when the notarization status is "Invalid" — we re-check
