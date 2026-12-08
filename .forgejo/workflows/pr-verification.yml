@@ -408,7 +408,7 @@ jobs:
     - name: Configure AWS credentials
       # Fork PRs have no OIDC access to the role — same guard as sign/notarize.
       if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-      uses: https://github.com/aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
+      uses: https://github.com/aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e  # v6.3.2
       with:
         role-to-assume: arn:aws:iam::762672791738:role/ci-tempo-statusbar-pr
         aws-region: ${{ env.S3_REGION }}

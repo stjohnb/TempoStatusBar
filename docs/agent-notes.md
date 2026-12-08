@@ -43,3 +43,10 @@ repos in the org, so a job must never change machine-global state.
   shim dir holding only a `rsync -> /usr/bin/rsync` symlink; never put brew's
   bin first.
 - These Macs can drop a job mid-run ("runner lost communication") under load.
+
+## Release mirroring
+
+- DMGs live in S3, not as Forgejo release assets. The Claws `public-snapshot-sync`
+  job's release mirror expected an asset, so it may raise a `Release mirror failed`
+  alert after a stable release until it is repointed to the S3 URL
+  (tracked in St-John-Software/claws#2115). Not a TempoStatusBar bug.
