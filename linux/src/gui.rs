@@ -482,7 +482,6 @@ fn build_settings_window(
     root.append(&field(
         "Jira Instance URL",
         &url_entry,
-        "e.g. https://jira.yourcompany.com",
         overrides
             .jira_url
             .then(|| override_note("jira_url", config_path)),
@@ -492,12 +491,7 @@ fn build_settings_window(
     token_entry.set_show_peek_icon(true);
     // The stored token is never loaded into a widget; blank means "keep it".
     token_entry.set_placeholder_text(Some("leave blank to keep the stored token"));
-    root.append(&field(
-        "API Token",
-        &token_entry,
-        "Stored in the desktop Secret Service. Never shown once saved.",
-        None,
-    ));
+    root.append(&field("API Token", &token_entry, None));
 
     let account_entry = gtk::Entry::new();
     account_entry.set_text(stored.borrow().account_id.as_deref().unwrap_or_default());
@@ -510,7 +504,6 @@ fn build_settings_window(
     root.append(&field(
         "Account ID (optional)",
         &account_row,
-        "Your Jira Server username (e.g. 'jbloggs'), not the internal user ID.",
         overrides
             .account_id
             .then(|| override_note("account_id", config_path)),
@@ -532,7 +525,6 @@ fn build_settings_window(
     root.append(&field(
         "Warning Threshold",
         &threshold,
-        "Days without a worklog before the tray turns orange.",
         overrides
             .warning_threshold
             .then(|| override_note("warning_threshold", config_path)),
@@ -554,17 +546,6 @@ fn build_settings_window(
     clear.set_margin_top(8);
     root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     root.append(&clear);
-
-    let footer = gtk::Label::new(Some(&format!(
-        "poll_interval_secs and token_command are file-only settings — edit {}.",
-        config_path.display()
-    )));
-    footer.set_xalign(0.0);
-    footer.set_wrap(true);
-    footer.set_valign(gtk::Align::End);
-    footer.set_vexpand(true);
-    footer.add_css_class("tempo-hint");
-    root.append(&footer);
 
     // The token to authenticate with: what was typed, else what is stored.
     let effective_token = {
@@ -844,26 +825,15 @@ fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
         .build()
 }
 
-/// A label, the control, an explanatory hint and — when `config.toml` shadows
+/// A label, the control and — when `config.toml` shadows
 /// the field — an amber warning that saving it here changes nothing.
-fn field(
-    name: &str,
-    control: &impl IsA<gtk::Widget>,
-    hint: &str,
-    warning: Option<String>,
-) -> gtk::Box {
+fn field(name: &str, control: &impl IsA<gtk::Widget>, warning: Option<String>) -> gtk::Box {
     let group = vbox(4);
     let label = gtk::Label::new(Some(name));
     label.set_xalign(0.0);
     label.add_css_class("tempo-field");
     group.append(&label);
     group.append(control);
-
-    let hint_label = gtk::Label::new(Some(hint));
-    hint_label.set_xalign(0.0);
-    hint_label.set_wrap(true);
-    hint_label.add_css_class("tempo-hint");
-    group.append(&hint_label);
 
     if let Some(warning) = warning {
         let warn = gtk::Label::new(Some(&warning));

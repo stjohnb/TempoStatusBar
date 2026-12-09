@@ -3,8 +3,8 @@
 **Depth: Deep dive.** Read this only when touching the Linux app's GTK4
 windows' colour, type, or motion choices (`linux/src/gui.rs`). For the GTK4
 crate's architecture and behavior, read [linux.md](linux.md) instead. The
-macOS app is SwiftUI and follows the platform's own conventions; nothing
-here applies to it.
+macOS app is SwiftUI and follows the platform's own conventions; only the
+Explanatory text rule applies to it.
 
 ## Principle: stay native
 
@@ -41,7 +41,8 @@ palette:
   reflow; no web fonts, so an absent face degrades to the system monospace.
 - **Body** — the theme's default UI font at its default size, unstyled.
 - **Field labels** (`.tempo-field`) — weight 600, same size as body.
-- **Hints** (`.tempo-hint`) — 90 %, opacity 0.7.
+- **Issue summary** (`.tempo-hint`) — the last worklog's issue summary in the
+  status window, 90 %, opacity 0.7.
 - **Overrides** (`.tempo-warn`) — 90 %, in `@tempo_warning`. Used for the
   per-field note that `config.toml` shadows a value.
 
@@ -58,3 +59,16 @@ None. Nothing animates, so there is nothing to gate behind a reduced-motion
 preference. Long operations (Save, Test Connection, Auto-detect) report
 progress by disabling their button and writing to the status label, not by
 spinning.
+
+## Explanatory text
+
+This rule covers both the macOS app (`SettingsView.swift` and the popover) and
+the Linux app's GTK4 windows.
+
+No explanatory or instructional prose next to, under or above a control, form,
+section or page: nothing that says what it is, what it does, how it behaves, or
+what does or does not happen automatically. The label, the control and the data
+speak for themselves. Allowed: real data (counts, timestamps, "created by");
+validation errors and state the user must act on; an empty-state line saying
+there is nothing here; a `title` tooltip or `aria-label` where accessibility
+needs one. A behaviour that needs explaining goes in the docs, not on the page.

@@ -51,18 +51,12 @@ struct SettingsView: View {
                 Text("Jira Instance URL")
                     .font(.headline)
                 MacOSTextField("https://your-domain.atlassian.net", text: $jiraURL)
-                Text("Your Jira instance URL (e.g., https://yourcompany.atlassian.net)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
             }
             
             VStack(alignment: .leading, spacing: 8) {
                 Text("API Token")
                     .font(.headline)
                 MacOSTextField("Enter your Jira API token", text: $apiToken, isSecure: true)
-                Text("Generate from https://id.atlassian.com/manage-profile/security/api-tokens")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
             }
             
             VStack(alignment: .leading, spacing: 8) {
@@ -83,11 +77,6 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundColor(userInfo.hasPrefix("❌") ? .red : .green)
                 }
-                
-                Text("Account ID (username) is optional - the app can auto-detect it from your API token. This should be your Jira username (e.g., 'bstjohn'), not the internal user ID.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.leading)                
             }
             
             VStack(alignment: .leading, spacing: 8) {
@@ -101,9 +90,6 @@ struct SettingsView: View {
                     }
                     Text("without worklog")
                 }
-                Text("The app will show a warning emoji when no worklog has been recorded for this many days or more.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
             }
 
             if isDetectingUser {

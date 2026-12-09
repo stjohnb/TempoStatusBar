@@ -205,7 +205,7 @@ Three things are worth knowing:
   sets changes the blob but not the running app, so the window puts an amber
   note under any field the file shadows. The app never rewrites `config.toml` —
   that would destroy the user's comments. `poll_interval_secs` and
-  `token_command` remain file-only and the window says so.
+  `token_command` remain file-only and the window does not show them.
 - **Secret Service writes and Jira calls run off the GTK thread.** An unlock
   prompt or a Jira instance behind a disconnected VPN can block for tens of
   seconds; the window stays responsive and the triggering button is disabled
