@@ -113,3 +113,21 @@ GHCR pulls or push mirrors as current.
 **Why:** the owner swept every GitHub PAT on their account (2026-10-14) and found
 almost none needed; leftovers block revoking PATs and keep dead code paths and
 wrong docs around.
+
+### Mac CI tooling must not depend on an unsupported Nix tree on the Intel runners
+
+The owner's direction (G-015, 2026-12) is to take Nix off the Intel Mac
+runners and manage their software with Installomator (developer-signed
+installs with Team ID checks, run daily by a root LaunchDaemon outside the CI
+runner user). Once that lands, Mac jobs here must use the Installomator-managed
+tools and Xcode instead of `nix shell` for SwiftLint and the AWS CLI, and the
+runner user keeps "no sudo". Homebrew stays out. Until the Macs are migrated,
+the current `macos-tools` flake package remains and is listed in
+[security.md](security.md) Known gaps.
+
+**Why:** nixpkgs 26.05 is the last release supporting x86_64-darwin and stops
+getting security fixes after 2026-12-31; the Macs cannot be replaced soon and
+the gap blocks Cyber Essentials.
+
+**Supersedes:** the earlier "keep Nix, pin vendor binaries" plan (replaced by
+the owner's G-015 direction; no tracker issue yet).
