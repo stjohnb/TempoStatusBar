@@ -1,5 +1,9 @@
 # TempoStatusBar observability
 
+**Depth: Reference.** Read this when changing logging, or before adding a timer,
+poll loop or external call. For the API calls themselves, read
+[api-design.md](api-design.md).
+
 This is the repo's observability policy under the St-John-Software observability contract ([contract](https://git.home.bstjohn.net/St-John-Software/claws/src/branch/main/docs/observability-contract.md)).
 
 ## Observability

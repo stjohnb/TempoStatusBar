@@ -330,7 +330,7 @@ This repo's own Claws settings — job disables (`disabledJobs`) and runner enro
 
 ## CI/CD
 
-Six Forgejo Actions workflows in `.forgejo/workflows/` — see [ci-cd.md](ci-cd.md) for full details. CI never uses `gh`: release, tag and comment operations call the Forgejo API with `curl` (Linux, tools from the flake `ci` devShell) or `/usr/bin/python3` (Mac). DMGs are stored in S3 (bucket `tempo-statusbar-releases`), uploaded via Forgejo OIDC (`enable-openid-connect: true`) into the `ci-tempo-statusbar-pr` and `ci-tempo-statusbar-release` roles, whose ARNs are hard-coded in the workflows and which are owned by aws-account `tier1/tempo-statusbar.tf` — not as release assets (#177). The Linux tray app releases separately as a Forgejo release asset, not via S3 (#192).
+Six Forgejo Actions workflows in `.forgejo/workflows/` — see [ci-cd.md](ci-cd.md) for full details. CI never uses `gh`: release, tag and comment operations call the Forgejo API with `curl` (on Linux from the flake `ci` devShell; on the Mac `/usr/bin/curl`, with `/usr/bin/python3` for JSON). DMGs are stored in S3 (bucket `tempo-statusbar-releases`), uploaded via Forgejo OIDC (`enable-openid-connect: true`) into the `ci-tempo-statusbar-pr` and `ci-tempo-statusbar-release` roles, whose ARNs are hard-coded in the workflows and which are owned by aws-account `tier1/tempo-statusbar.tf` — not as release assets (#177). The Linux tray app releases separately as a Forgejo release asset, not via S3 (#192).
 
 | Workflow | Trigger | Key jobs |
 |---|---|---|

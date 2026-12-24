@@ -15,7 +15,7 @@ cover the full development lifecycle: `pr-verification.yml`,
 `main-verification.yml`, `linux-ci.yml`, `linux-release.yml`,
 `release-tag.yml` and `pr-cleanup.yml`.
 
-`.github/` holds only the `setup-nix` composite action, which Forgejo workflows reference by path.
+`.github/` holds only the `setup-nix` and `trivy-scan` composite actions, which Forgejo workflows reference by path.
 
 ### Linting workflows locally
 
@@ -32,9 +32,9 @@ only auto-discovers `.github/workflows`.
 
 - **Runners:** Self-hosted `[host, macos, tempo]` for build/test/quality jobs; `[container, linux]` for security scans, documentation checks, Linux CI/release, PR cleanup and the release dispatcher. `host` and `container` are the two runner families (host-mode Macs vs. in-cluster Linux containers) and share no label; jobs never use `self-hosted` or `beefy`. The label families and how to choose labels are documented canonically in fleet-infra's [docs/runner-labels.md](https://git.home.bstjohn.net/St-John-Software/fleet-infra/src/branch/main/docs/runner-labels.md). The `tempo` label pins these jobs to the Mac that does **not** run the real TempoStatusBarApp: signing jobs put a temp keychain into the runner user's keychain search list, and on a Mac where the real app is polling, that triggers keychain-unlock dialogs in the user's session. Signing no longer changes the default keychain (#234), but the `tempo` pin stays as defence in depth. Machine-level documentation for the two shared Macs — inventory, runner-label semantics, registration and Xcode-install runbooks — is centralised in the nixos-config repo: [docs/macos-runners.md](https://git.home.bstjohn.net/St-John-Software/nixos-config/src/branch/main/docs/macos-runners.md).
 - **Xcode:** every macOS job starts with a shared `Select Xcode` step that finds the newest non-beta Xcode under `/Applications` and exports a **job-scoped `DEVELOPER_DIR`**. It deliberately does *not* use `maxim-lobanov/setup-xcode` or `xcode-select`: those change the machine-global active Xcode via `sudo`, and the two Macs are shared with namey and bonkus CI (which use the same step). No job may mutate machine-global state.
-- **Nix on the Mac:** `swiftlint` and `aws` come from the flake's darwin-only `macos-tools` package (a `symlinkJoin`, pinned by `flake.lock`; built from the `nixpkgs-darwin` input on `nixpkgs-26.05-darwin` because nixos-unstable dropped x86_64-darwin and the Mac runner is Intel (both shared Macs are)), run per command as `nix shell "$GITHUB_WORKSPACE#macos-tools" --command …` after `setup-nix` (not `nix develop`, which falls back to macOS bash 3.2 because the flake's `nixpkgs` input has no x86_64-darwin). `xcodebuild` and signing stay outside nix, and the package carries no cc-stdenv hooks so it never overrides the job's `DEVELOPER_DIR`. Other JSON/HTTP work on the Mac uses the Xcode CLT `/usr/bin/python3`.
-- **Remote actions:** every `uses:` is a full URL pinned to a commit SHA — `https://github.com/actions/checkout@<sha>  # v7.0.1`, `https://github.com/aws-actions/configure-aws-credentials@<sha>  # v6.3.0` — plus `https://code.forgejo.org/forgejo/upload-artifact@<sha>  # v5` (upstream `actions/upload-artifact` v4+ does not work on Forgejo). `./.github/actions/setup-nix` is referenced by path.
-- **No `gh` in CI:** release creation, tag checks, release-body edits and PR comments call the Forgejo API (`${{ github.api_url }}`) with `curl` and `${{ github.token }}`. On Linux, `curl`/`jq` come from the flake `ci` devShell; on the Mac, `/usr/bin/python3` does the work. Forgejo's PR comment endpoint is `/issues/{index}/comments`, so commenting jobs hold `issues: write` as well as `pull-requests: write`.
+- **Nix on the Mac:** `swiftlint` and `aws` come from the flake's darwin-only `macos-tools` package (a `symlinkJoin`, pinned by `flake.lock`; built from the `nixpkgs-darwin` input on `nixpkgs-26.05-darwin` because nixos-unstable dropped x86_64-darwin and the Mac runner is Intel (both shared Macs are)), run per command as `nix shell "$GITHUB_WORKSPACE#macos-tools" --command …` after `setup-nix` (not `nix develop`, which falls back to macOS bash 3.2 because the flake's `nixpkgs` input has no x86_64-darwin). `xcodebuild` and signing stay outside nix, and the package carries no cc-stdenv hooks so it never overrides the job's `DEVELOPER_DIR`. Other HTTP work on the Mac uses `/usr/bin/curl`, and JSON work uses the Xcode CLT `/usr/bin/python3`.
+- **Remote actions:** every `uses:` is a full URL pinned to a commit SHA — `https://github.com/actions/checkout@<sha>  # v7.0.1`, `https://github.com/aws-actions/configure-aws-credentials@<sha>  # vX.Y.Z` — plus `https://code.forgejo.org/forgejo/upload-artifact@<sha>  # v5` (upstream `actions/upload-artifact` v4+ does not work on Forgejo). `./.github/actions/setup-nix` and `./.github/actions/trivy-scan` are referenced by path.
+- **No `gh` in CI:** release creation, tag checks, release-body edits and PR comments call the Forgejo API (`${{ github.api_url }}`) with `curl` and `${{ github.token }}`. On Linux, `curl`/`jq` come from the flake `ci` devShell; on the Mac, `/usr/bin/curl` makes the calls and `/usr/bin/python3` only builds and parses JSON (see [PR Build Comment](#pr-build-comment) for why). Forgejo's PR comment endpoint is `/issues/{index}/comments`, so commenting jobs hold `issues: write` as well as `pull-requests: write`.
 - **Concurrency:** PR and main workflows use `cancel-in-progress: true` to cancel redundant runs; the release workflow uses `cancel-in-progress: false` to avoid interrupting in-flight release builds
 - **DMG storage — S3 via OIDC (#177):** built DMGs are stored in the `tempo-statusbar-releases` S3 bucket (job env `S3_BUCKET`/`S3_REGION`/`DOWNLOAD_BASE`), not as release assets. Jobs authenticate with Forgejo's OIDC issuer (`https://www.bstjohn.net/forgejo-oidc`): Forgejo only mints an ID token for a job that sets `enable-openid-connect: true`, so each S3 job carries that plus `permissions: id-token: write`, then `aws-actions/configure-aws-credentials` (SHA-pinned) assumes an IAM role whose ARN is hard-coded in the workflow — `ci-tempo-statusbar-pr` for PR uploads and cleanup, `ci-tempo-statusbar-release` for release uploads; no static AWS credentials are stored. Fork PRs skip all AWS steps (Forgejo fork PRs get no secrets or OIDC token). Stable releases land at `releases/TempoStatusBarApp-<version>.dmg` (plus a `TempoStatusBarApp-latest.dmg` copy); PR builds at `pr/<N>/TempoStatusBarApp-<version>.dmg`. Both prefixes are public-read over HTTPS. The bucket and roles are described in [S3 bucket and AWS roles](#s3-bucket-and-aws-roles).
 
@@ -106,7 +106,7 @@ The step uses `continue-on-error: true` so a comment failure doesn't fail the bu
 |---|---|---|
 | `main-build` | `[host, macos, tempo]` | Import signing cert → Release build + unit tests (real-keychain suite skipped, see below) + Archive + verify signature + DMG creation → clean up keychain |
 | `security-check` | `[container, linux]` | Trivy filesystem scan (see [Trivy gating](#trivy-gating)) |
-| `documentation-check` | `[container, linux]` | Verifies required docs exist (`README.md`, `CONTRIBUTING.md`) |
+| `documentation-check` | `[container, linux]` | Warns (never fails) if `README.md` or `CONTRIBUTING.md` is missing |
 
 ### Trivy gating
 
@@ -137,7 +137,7 @@ If the gate goes red, fix the dependency rather than loosening the gate.
 
 ## `linux-ci.yml` — Linux App CI
 
-**Trigger:** `pull_request` targeting `main` and pushes to `main`, restricted by `paths` to `linux/**`, `flake.nix`, `flake.lock`, `.forgejo/workflows/linux-ci.yml`, and `.github/actions/setup-nix/**`
+**Trigger:** `pull_request` targeting `main` and pushes to `main`, restricted by `paths` to `linux/**`, `flake.nix`, `flake.lock`, `.forgejo/workflows/linux-ci.yml`, `.github/actions/setup-nix/**` and `.github/actions/trivy-scan/**`
 
 **Jobs:**
 
@@ -175,7 +175,7 @@ than per PR, so the comment reports build status and points at
 
 ## `linux-release.yml` — Linux Release
 
-**Trigger:** Push to `main` restricted by `paths` to `linux/**`, `flake.nix`, `flake.lock` and the workflow itself; manual dispatch (`workflow_dispatch`)
+**Trigger:** Push to `main` restricted by `paths` to `linux/**`, `flake.nix`, `flake.lock`, the workflow itself and the two composite actions; manual dispatch (`workflow_dispatch`)
 
 **Jobs:**
 
@@ -408,7 +408,7 @@ The release and PR workflows additionally **notarize and staple** the DMG so Gat
 1. Decode `SIGNING_CERT_P12_BASE64` to a `.p12` file in `$RUNNER_TEMP`
 2. Create a temporary keychain (`$RUNNER_TEMP/build.keychain-db`) and unlock it
 3. Import the `.p12` into the temporary keychain
-4. Download and import the Apple **Developer ID Certification Authority** intermediate (`DeveloperIDG2CA.cer`) into the temp keychain so `codesign` can build the full chain to the system-trusted Apple Root CA (without it, `codesign` fails with `errSecInternalComponent` on Xcode 26 — #133)
+4. Download from apple.com and import both **Developer ID Certification Authority** intermediates (G1 and G2) and both Apple roots into the temp keychain so `codesign` can build the full chain. The shared Macs do not preinstall these certificates, and `codesign` fails with `errSecInternalComponent` on Xcode 26 when any link is missing (#133)
 5. Prepend the temp keychain to the user's keychain search list so Xcode finds the identity automatically during build; the default keychain is left untouched so GUI-session processes are unaffected
 6. Delete the `.p12` file from disk immediately after import
 7. Build — Xcode signs the `.app` bundle using the Developer ID identity (with Hardened Runtime)
@@ -447,7 +447,7 @@ The seven secrets are declared in SOPS in fleet-infra and pushed by its reconcil
 - **DMG distribution via S3, not release assets (#177)** — DMGs for both PR and tagged-release builds are uploaded to S3 with `aws s3 cp`, NOT attached as release assets (storage/bandwidth limits were being hit on GitHub) and NOT via an upload-artifact action. The artifact action always wraps its payload in a `.zip`; macOS treats a DMG extracted from a downloaded zip as a different quarantine origin than a DMG downloaded raw over HTTPS, causing Keychain re-prompts even with identical signing identities — the S3 links serve the raw `.dmg`, keeping the quarantine origin consistent. PR uploads are cleaned up by `pr-cleanup.yml` when the PR closes (plus a 30-day lifecycle backstop).
 - **OIDC over static AWS keys** — CI never holds long-lived AWS credentials. Jobs that touch S3 set `enable-openid-connect: true` (Forgejo mints no ID token without it), declare `id-token: write`, and assume a hard-coded role ARN via `aws-actions/configure-aws-credentials`. Trust is exact-subject per role, not `StringLike repo:St-John-Software/TempoStatusBar:*`: `ci-tempo-statusbar-pr` trusts only `…:pull_request` and can touch only `pr/*`, and `ci-tempo-statusbar-release` trusts only `…:ref:refs/heads/main` (and `…:ref:main`) and can only put `releases/*`, so a PR run cannot assume the release role. Both roles live in aws-account `tier1/tempo-statusbar.tf` (see [S3 bucket and AWS roles](#s3-bucket-and-aws-roles)). The `build-and-test` job's own `permissions` block replaces the workflow-level permissions, so `id-token: write` must be listed explicitly on the job; `contents` dropped back to `read` there when release publishing moved to S3.
 - **`cancel-in-progress`** — `true` for PR and main workflows to prevent stale runs from blocking the queue; `false` for the release workflow so in-flight release builds are not interrupted.
-- **DMG naming** — PR builds: `TempoStatusBarApp-pr-<N>-<sha>`; release builds: `TempoStatusBarApp-<version>`.
+- **DMG naming** — PR builds: `TempoStatusBarApp-<latest tag>-pr-<N>-<short sha>`; release builds: `TempoStatusBarApp-<version>`.
 - **Artifact retention** — `test-results` (xcresult) artifacts: 3 days for both PRs and main. PR build DMGs live under `s3://<bucket>/pr/<N>/` and are deleted when the PR closes (`pr-cleanup.yml`; 30-day lifecycle backstop). Tagged-release DMGs live under `s3://<bucket>/releases/` and do not expire. Forgejo runners have caches off and no org storage quota, so there is no storage-cleanup workflow.
 - **Fork PRs** — the signing, S3 upload and PR comment steps are skipped for forks (Forgejo fork PRs get no secrets and no OIDC token). Fork contributors who need to test their build should either rebase onto the upstream repo or build locally with Xcode.
 - **SwiftLint** — comes from the flake `macos-tools` package (run with `nix shell`) (pinned by `flake.lock`); configuration in `.swiftlint.yml`.

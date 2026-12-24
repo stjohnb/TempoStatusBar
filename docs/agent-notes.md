@@ -47,6 +47,9 @@ repos in the org, so a job must never change machine-global state.
 ## Release mirroring
 
 - DMGs live in S3, not as Forgejo release assets. The Claws `public-snapshot-sync`
-  job's release mirror expected an asset, so it may raise a `Release mirror failed`
-  alert after a stable release until it is repointed to the S3 URL
-  (tracked in St-John-Software/claws#2115). Not a TempoStatusBar bug.
+  job fetches the DMG from S3 (the pair's `releaseAssetUrl` config) for `v*` tags
+  whose release carries no `.dmg` (St-John-Software/claws#2115, narrowed by
+  #2813). A `Release mirror failed` alert is not expected noise: read the error
+  in its body. For a failed DMG fetch, check whether the tag's `release-tag.yml`
+  run is still building (the mirror retries on its next run); if it has finished,
+  check that the S3 object exists.

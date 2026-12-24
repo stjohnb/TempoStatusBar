@@ -41,8 +41,8 @@ Tempo API changes and `docs/ci-cd.md` for workflow changes.
 - macOS 12 minimum: `SMAppService` and other 13+ APIs must be gated with
   `if #available(macOS 13, *)`.
 - CI: the canonical repo is on Forgejo and workflows live in
-  `.forgejo/workflows/`; flag any `.github/workflows/` files (deleted; only
-  `.github/actions/setup-nix` remains) and any `gh` use in CI (Forgejo API
+  `.forgejo/workflows/`; flag any `.github/workflows/` files (deleted; only the
+  composite actions under `.github/actions/` remain) and any `gh` use in CI (Forgejo API
   calls use `curl`). macOS jobs run on `[host, macos, tempo]`; Linux
   jobs run on `[container, linux]`. Reject `macos-latest`, `macos-15`,
   `ubuntu-latest`, `ubuntu-22.04`, `windows-latest`, and bare

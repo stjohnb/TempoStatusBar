@@ -1,5 +1,8 @@
 # Security
 
+**Depth: Reference.** Read this when changing secrets, dependencies, pinning or
+network exposure. For workflow and signing mechanics, read [ci-cd.md](ci-cd.md).
+
 This is the repo's security policy under the St-John-Software security contract:
 https://git.home.bstjohn.net/St-John-Software/claws/src/branch/main/docs/security-contract.md
 
