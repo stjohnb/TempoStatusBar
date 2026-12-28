@@ -28,7 +28,7 @@ gui = ["dep:gtk4"]
 gtk4 = { version = "0.11.5", optional = true, features = ["v4_12"] }
 # Pure-Rust StatusNotifierItem tray (zbus, no libdbus): the "blocking" feature
 # gives a non-async API so the app needs no async runtime.
-ksni = { version = "0.3.9", default-features = false, features = ["blocking", "async-io"] }
+ksni = { version = "0.4.0", default-features = false, features = ["blocking", "zruntime"] }
 # "rustls-no-provider" rather than "rustls": the latter pulls in aws-lc-rs (a
 # C/cmake build that breaks the static musl artifact). The TLS config is built
 # in tempo.rs with the ring provider and webpki-roots and handed to reqwest
@@ -46,4 +46,4 @@ keyring = { version = "4.2.0", default-features = false, features = ["v1", "zbus
 dirs = "7"
 clap = { version = "4.6.10", features = ["derive"] }
 rpassword = "7.5.5"
-thiserror = "2.0.21"
+thiserror = "2.0.24"

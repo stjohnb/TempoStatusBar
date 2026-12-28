@@ -11,14 +11,8 @@ Get built artifacts — PR test builds, tagged macOS releases, Linux release
 binaries — into the owner's (and any downstream user's) hands with minimal
 manual steps, despite the source repo being private.
 
-The private source repo is canonical on Forgejo
-(`git.home.bstjohn.net/St-John-Software/TempoStatusBar`) and its CI runs as
-Forgejo Actions workflows in `.forgejo/workflows/`, without `gh`. Releases are
-Forgejo releases: the macOS DMG lives in S3 and is linked from the release
-body, while the Linux tarball and `.sha256` are Forgejo release assets. Claws
-mirrors the latest release of each to the public GitHub repo
-`stjohnb/TempoStatusBar`, which stays on GitHub and is what users and the
-update checker see.
+Development is private on the org's Forgejo. Users and the update checker see
+only a public GitHub mirror, which carries the latest release of each app.
 
 ## Users
 

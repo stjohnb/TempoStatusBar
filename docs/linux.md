@@ -45,8 +45,8 @@ reads on a 200 ms tick.
 | Status detail | `ContentView` popover | GTK4 status window |
 | Errors | `TempoError` / `CredentialError` | same-named `thiserror` enums |
 
-`TempoError` is case-for-case with the Swift enum apart from `DecodeFailed`.
-Swift folds a decode failure into `networkError`; here that would wrongly drive
+`TempoError` is case-for-case with the Swift enum apart from `InsecureUrl`
+(non-`https://` URL) and `DecodeFailed`. Swift folds a decode failure into `networkError`; here that would wrongly drive
 the transport backoff loop, so it gets its own case.
 
 The API contract is identical to the macOS app — see
@@ -235,6 +235,13 @@ Severity thresholds and colours match the macOS app exactly:
 | `== warning_threshold + 1` | Warning | orange `#FF9500` |
 | `> warning_threshold + 1` | Overdue | red `#FF3B30` |
 | no data / no credentials / error | — | gray `#8E8E93` |
+
+The thresholds match but the **day count can differ** between platforms. Linux
+subtracts local calendar dates (`tempo::days_since`) and clamps a future date to
+0; macOS counts whole days elapsed since the start timestamp and treats one a
+full day or more ahead as no data. A worklog started late yesterday reads 1 on Linux and 0 on
+macOS. This falls short of
+[the parity requirement](product/status-monitoring.md#macos-and-linux-status-displays-must-never-disagree-for-the-same-input).
 
 The icon is drawn procedurally: a filled disc in the severity colour with the
 day count in white on top, using an embedded 3x5 bitmap digit font (3x scale for

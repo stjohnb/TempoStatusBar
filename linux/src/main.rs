@@ -121,7 +121,7 @@ impl ksni::Tray for TempoTray {
                 items.push(
                     StandardItem {
                         label: label.into(),
-                        activate: Box::new(move |tray: &mut Self| {
+                        activate: Box::new(move |tray: &mut Self, _| {
                             if let Some(ui_tx) = tray.ui_tx.as_ref() {
                                 // A closed channel means the GUI is gone.
                                 let _ = ui_tx.send(message);
@@ -137,7 +137,7 @@ impl ksni::Tray for TempoTray {
         items.extend([
             StandardItem {
                 label: "Refresh now".into(),
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _| {
                     let _ = tray.tx.send(Msg::Refresh);
                 }),
                 ..Default::default()
@@ -146,7 +146,7 @@ impl ksni::Tray for TempoTray {
             MenuItem::Separator,
             StandardItem {
                 label: "Quit".into(),
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _| {
                     let _ = tray.tx.send(Msg::Quit);
                 }),
                 ..Default::default()

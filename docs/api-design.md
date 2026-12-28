@@ -5,6 +5,8 @@ call, debugging auth or identifier-resolution behavior, or handling a new
 HTTP error case. For general app architecture or state management, read
 [OVERVIEW.md](OVERVIEW.md) instead.
 
+Product requirements: [product/status-monitoring.md](product/status-monitoring.md)
+
 ## Overview
 
 TempoStatusBarApp integrates with the **Tempo Server / Data Center** REST API (endpoint path `rest/tempo-timesheets/3/...`), not the newer Tempo Cloud API. This is important context when adding features or debugging — the endpoint paths and authentication model differ between Tempo Cloud and Tempo Server.
@@ -62,7 +64,7 @@ Fetches worklogs for a given user within a date range.
 https://yourcompany.atlassian.net/rest/tempo-timesheets/3/worklogs?username=bstjohn&dateFrom=2024-11-08&dateTo=2025-01-08
 ```
 
-**Response format:** The API may return either a top-level array or a wrapped object. `TempoService.fetchWorklog(_:_:identifier:)` handles both:
+**Response format:** The API may return either a top-level array or a wrapped object. `TempoService.fetchWorklog(apiToken:jiraURL:identifier:)` handles both:
 
 ```swift
 // Try 1: direct array
@@ -86,7 +88,7 @@ struct Worklog: Codable {
 
 **Most-recent selection:** `getMostRecentWorklog(_:)` returns the worklog with the latest `dateStarted` using `Worklog.parseDate` for comparison.
 
-**Error handling:** Same HTTP status mapping as `/myself`. All non-`TempoError` exceptions from the network call are wrapped as `TempoError.networkError`.
+**Error handling:** Same HTTP status mapping as `/myself`. All non-`TempoError` exceptions, including JSON decode failures, are wrapped as `TempoError.networkError` (which drives the [15 s retry](OVERVIEW.md#auto-refresh-and-network-error-recovery)).
 
 ## User Identifier Resolution
 

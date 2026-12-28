@@ -50,11 +50,11 @@ Standing rules from the repo owner that aren't tied to one product area.
 If a credential or secret value is ever committed to any git ref (including
 a branch, tag, or PR that was later force-pushed away), treat it as
 compromised the moment it lands — rotate it first. Do not treat
-`git rm`/history-rewrite alone as sufficient remediation.
+deletion or a history rewrite alone as sufficient remediation.
 
-**Why:** removing a file from `HEAD` or even rewriting history doesn't undo
+**Why:** removing a file from the latest commit or even rewriting history doesn't undo
 exposure to anyone who already cloned/fetched the ref. Originating incident:
-#107, a tracked `.mcp-claws.json` with a live MCP auth token and a Postgres
+#107, a tracked agent config file with a live MCP auth token and a Postgres
 connection string.
 
 ### Dependency vulnerabilities must be surfaced automatically
@@ -86,8 +86,8 @@ if needed." See [ci-cd.md](ci-cd.md#key-design-decisions) for the fix.
 ### All CI workflows (Forgejo Actions, and formerly GitHub Actions) must run on self-hosted runners
 
 No workflow job should use a hosted runner (`ubuntu-latest`,
-`macos-latest`, etc.). CI now runs as Forgejo Actions in
-`.forgejo/workflows/`, on the org's self-hosted `[host, macos, tempo]` and
+`macos-latest`, etc.). CI now runs as Forgejo Actions on
+the org's self-hosted `[host, macos, tempo]` and
 `[container, linux]` runners (label scheme:
 [runner-labels.md](https://git.home.bstjohn.net/St-John-Software/fleet-infra/src/branch/main/docs/runner-labels.md)).
 
@@ -106,8 +106,8 @@ runners" decision.
 ### No leftover GitHub credentials, runners or workflows after the Forgejo cutover
 
 This repo must not retain GitHub PATs, GHCR pull credentials, or dead
-`.github/workflows` now that Forgejo is canonical. The `.github/actions/setup-nix`
-composite action is still in use and stays. Docs must not describe GitHub runners,
+GitHub workflow definitions now that Forgejo is canonical. The repo's own Nix
+setup action is still in use and stays. Docs must not describe GitHub runners,
 GHCR pulls or push mirrors as current.
 
 **Why:** the owner swept every GitHub PAT on their account (2026-10-14) and found
@@ -120,9 +120,9 @@ The owner's direction (G-015, 2026-12) is to take Nix off the Intel Mac
 runners and manage their software with Installomator (developer-signed
 installs with Team ID checks, run daily by a root LaunchDaemon outside the CI
 runner user). Once that lands, Mac jobs here must use the Installomator-managed
-tools and Xcode instead of `nix shell` for SwiftLint and the AWS CLI, and the
+tools and Xcode instead of Nix-provided SwiftLint and AWS CLI, and the
 runner user keeps "no sudo". Homebrew stays out. Until the Macs are migrated,
-the current `macos-tools` flake package remains and is listed in
+the current Nix-provided tools remain and are listed in
 [security.md](security.md) Known gaps.
 
 **Why:** nixpkgs 26.05 is the last release supporting x86_64-darwin and stops

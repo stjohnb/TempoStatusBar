@@ -54,4 +54,8 @@ None recorded.
 
 ## Open questions
 
-None recorded.
+### Whether a day means a calendar date or 24 elapsed hours
+
+The two apps currently count differently, so the same worklog can show a day
+apart, against the parity requirement above. Which rule is intended is not
+recorded.

@@ -42,6 +42,9 @@ repos in the org, so a job must never change machine-global state.
   rsync 3.x ahead of `/usr/bin` on `PATH` (macOS ships openrsync). Prepend a
   shim dir holding only a `rsync -> /usr/bin/rsync` symlink; never put brew's
   bin first.
+- A runner service must run inside a logged-in GUI session; under a headless
+  service user `codesign` fails with `errSecInternalComponent` even with a valid
+  identity and chain.
 - These Macs can drop a job mid-run ("runner lost communication") under load.
 
 ## Release mirroring

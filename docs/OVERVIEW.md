@@ -173,6 +173,8 @@ All credential fields (`apiToken`, `accountId`, `jiraURL`) are whitespace-trimme
   - No credentials at all (`!stateManager.hasCredentials`) → "No credentials configured…"
 - **Normal state:** uses `stateManager.statusBarTitle` (plain text) and an `NSAttributedString` with `stateManager.statusBarColor` (an `NSColor`) for color
 
+`Worklog.daysSinceStarted` counts whole days elapsed from the worklog's start time to now (not calendar dates), and returns nil only when the start is a full day or more in the future (a start later today counts as 0). The Linux crate counts calendar dates — see [linux.md](linux.md#status-display).
+
 All threshold comparisons go through a single private `Severity` enum (`ok`, `warning`, `overdue`) computed from `daysSinceLastWorklog` and `warningThreshold`. All status computed properties (`statusEmoji`, `statusBarTitle`, `statusBarColor`, `statusColor`) switch on `severity` rather than re-implementing the boundary conditions independently.
 
 The computed properties on `WorklogStateManager` that drive rendering:
@@ -198,7 +200,7 @@ The real singletons (`CredentialManager.shared`, `TempoService.shared`) are the 
 
 ### Popover Sizing
 
-Two `NSPopover` instances are created in `AppDelegate.setupStatusBar()` / `showSettings()`. Each popover's `contentSize` **must match** the SwiftUI `.frame(width:height:)` declared in the corresponding view, otherwise macOS anchors the popover based on the declared size and the extra content overflows into the menu bar area.
+Two `NSPopover` instances are created in `AppDelegate.setupStatusBar()`. Each popover's `contentSize` **must match** the SwiftUI `.frame(width:height:)` declared in the corresponding view, otherwise macOS anchors the popover based on the declared size and the extra content overflows into the menu bar area.
 
 | Popover | `NSPopover.contentSize` | SwiftUI frame |
 |---|---|---|
@@ -218,7 +220,7 @@ When changing a view's frame size, always update the matching `contentSize` in `
 Two additional recovery mechanisms handle transient network failures (e.g., VPN reconnect):
 
 - **`NWPathMonitor`** (`import Network`): when the network path becomes `.satisfied` while `lastErrorWasNetworkError == true` and credentials are present, the monitor automatically calls `loadTempoData()` on the main actor. This recovers the status icon as soon as the VPN interface comes up.
-- **Scheduled retry task** (`retryTask`): when a `.networkError` is thrown, a `Task` is queued to retry `loadTempoData()` after `retryDelay` seconds (default `15`). The task is cancelled if the path monitor fires first, or if a new load starts. `retryDelay` is non-`private` so tests can set it to a small value (e.g. `0.05`) to avoid slow test execution.
+- **Scheduled retry task** (`retryTask`): when a `.networkError` is thrown, a `Task` is queued to retry `loadTempoData()` after `retryDelay` seconds (default `15`). The task is cancelled by a successful load or replaced by the next network failure. There is no backoff: a persistent failure retries every 15 s. `TempoService` also reports a JSON decode failure as `.networkError`, so a malformed response loops the same way. `retryDelay` is non-`private` so tests can set it to a small value (e.g. `0.05`) to avoid slow test execution.
 
 The `lastErrorWasNetworkError` flag is set `true` only on `.networkError` and cleared on any successful load, any other error type, or `resetForTesting()`. This prevents the path monitor from triggering spurious reloads during normal operation when the network path changes.
 
@@ -268,6 +270,8 @@ Credentials are stored in the macOS Keychain as a JSON-encoded blob under servic
 
 The app is **not sandboxed** (`com.apple.security.app-sandbox` is absent from the entitlements). This means Keychain access and outbound HTTPS work without additional entitlements; the Release build uses an empty entitlements plist to satisfy `CODE_SIGN_ENTITLEMENTS` while maintaining Hardened Runtime compatibility.
 
+`loadFromKeychain()` returns nil for any non-success status, so a Keychain read failure (including a denied access prompt) looks like a missing item and, when there are no legacy credentials to migrate, surfaces as `noStoredCredentials`. `CredentialError.keychainError` is thrown only when a Keychain write fails: on save, or during the legacy migration inside `loadCredentials()`.
+
 A migration path exists for users upgrading from versions that stored credentials in `UserDefaults` (pre-Keychain). On first `loadCredentials()` call, if no Keychain item exists under the current service name, the manager checks for AES-GCM-encrypted credentials in `UserDefaults`, decrypts them, saves them to Keychain, and removes the `UserDefaults` keys. Users upgrading from builds that used the previous Keychain service name (`com.stjohnsoftware.TempoStatusBar`, pre-#95) must re-enter their credentials once; the old item is left in place and ignored to avoid triggering an ACL prompt across signing identities (see #94/#98).
 
 Fields stored: `apiToken`, `accountId` (username), `jiraURL`, `warningThreshold`. (A `githubToken` field existed prior to #161 for authenticated update checks against the private repo; it was removed once `UpdateChecker` was repointed at a public repo. Old Keychain blobs containing a `githubToken` key still decode cleanly since `Credentials` uses synthesized `Decodable`, which ignores unknown JSON keys.)
@@ -286,6 +290,8 @@ Resolution order:
 1. `MARKETING_VERSION` build setting (e.g. `1.0`) — used if set and not equal to the default `1.0`
 2. `git describe --tags --abbrev=0` (latest tag, with leading `v` stripped)
 3. `"unknown"` if both sources fail
+
+The project file sets `MARKETING_VERSION` to `1.1.0` (Release) and `1.1.0-RC1` (Debug), so local builds report those and never reach `git describe`. A version that is not plain dotted integers (Debug, and CI's `…-pr-N-sha` builds) makes `UpdateChecker` return `.skipped`.
 
 CI release and PR builds always pass `MARKETING_VERSION=<tag-version>` on the `xcodebuild` command line, which overrides the value baked into `project.pbxproj` and ensures the binary version matches the release tag. Without this override the hardcoded `MARKETING_VERSION` in the project file would take precedence over the tag (the failure mode fixed in #105).
 

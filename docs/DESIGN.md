@@ -6,6 +6,8 @@ crate's architecture and behavior, read [linux.md](linux.md) instead. The
 macOS app is SwiftUI and follows the platform's own conventions; only the
 Explanatory text rule applies to it.
 
+Product requirements: [product/linux-app.md](product/linux-app.md)
+
 ## Principle: stay native
 
 A tray app's windows appear inside whatever desktop the user runs. They should
