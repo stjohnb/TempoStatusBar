@@ -315,6 +315,19 @@ struct UserInfo: Codable {
     let emailAddress: String?
 }
 
+/// Refuses redirects to a non-https address, so the token never follows one in cleartext.
+final class HTTPSOnlyRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(request.url?.scheme?.lowercased() == "https" ? request : nil)
+    }
+}
+
 class TempoService: TempoServiceProtocol {
     static let shared = TempoService()
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "TempoStatusBar", category: "TempoService")
@@ -326,7 +339,14 @@ class TempoService: TempoServiceProtocol {
         return formatter
     }()
 
+    // Replaceable in tests
+    var session: URLSession = .shared
+
     private init() {}
+
+    static func isSecureJiraURL(_ jiraURL: String) -> Bool {
+        jiraURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("https://")
+    }
 
     func fetchUserInfo(apiToken: String, jiraURL: String) async throws -> UserInfo? {
         try await performAuthorizedRequest(
@@ -392,6 +412,10 @@ class TempoService: TempoServiceProtocol {
         jiraURL: String,
         decoder: (Data) throws -> T
     ) async throws -> T {
+        guard TempoService.isSecureJiraURL(jiraURL) else {
+            throw TempoError.insecureURL
+        }
+
         let baseURL = jiraURL.hasSuffix("/") ? jiraURL : jiraURL + "/"
 
         guard let url = URL(string: "\(baseURL)\(path)") else {
@@ -412,12 +436,16 @@ class TempoService: TempoServiceProtocol {
             finalURL = url
         }
 
+        guard finalURL.scheme?.lowercased() == "https" else {
+            throw TempoError.insecureURL
+        }
+
         var request = URLRequest(url: finalURL)
         request.setValue("Bearer \(apiToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await session.data(for: request, delegate: HTTPSOnlyRedirectDelegate())
 
             guard let httpResponse = response as? HTTPURLResponse else {
                 logger.error("non-HTTP response at \(path, privacy: .public)")
@@ -426,6 +454,10 @@ class TempoService: TempoServiceProtocol {
 
             if httpResponse.statusCode != 200 {
                 logger.error("HTTP \(httpResponse.statusCode, privacy: .public) at \(path, privacy: .public)")
+            }
+
+            if isInsecureRedirect(httpResponse, requestURL: finalURL) {
+                throw TempoError.insecureRedirect
             }
 
             if httpResponse.statusCode == 401 {
@@ -443,6 +475,15 @@ class TempoService: TempoServiceProtocol {
             logger.error("network error at \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
             throw TempoError.networkError
         }
+    }
+
+    private func isInsecureRedirect(_ response: HTTPURLResponse, requestURL: URL) -> Bool {
+        guard [301, 302, 303, 307, 308].contains(response.statusCode),
+              let location = response.value(forHTTPHeaderField: "Location"),
+              let target = URL(string: location, relativeTo: requestURL)?.absoluteURL else {
+            return false
+        }
+        return target.scheme?.lowercased() != "https"
     }
 
     private func getMostRecentWorklog(_ worklogs: [Worklog]) -> Worklog? {
@@ -484,6 +525,8 @@ enum WorklogStateError: Equatable {
 enum TempoError: Error, LocalizedError, Equatable {
     case missingCredentials
     case invalidURL
+    case insecureURL
+    case insecureRedirect
     case unauthorized
     case forbidden
     case networkError
@@ -495,6 +538,10 @@ enum TempoError: Error, LocalizedError, Equatable {
             return "Missing API credentials"
         case .invalidURL:
             return "Invalid Jira URL"
+        case .insecureURL:
+            return "Jira URL must start with https://"
+        case .insecureRedirect:
+            return "Jira redirected to a non-https address; the request was stopped"
         case .unauthorized:
             return "Unauthorized - check your API token"
         case .forbidden:

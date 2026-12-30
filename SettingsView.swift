@@ -210,17 +210,16 @@ struct SettingsView: View {
         }
     }
     
-    @discardableResult
-    private func trimFields() -> Bool {
+    private func trimFields() {
         apiToken = apiToken.trimmingCharacters(in: .whitespacesAndNewlines)
         accountId = accountId.trimmingCharacters(in: .whitespacesAndNewlines)
         jiraURL = jiraURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !apiToken.isEmpty && !jiraURL.isEmpty
     }
 
     private func saveCredentials() {
-        guard trimFields() else {
-            saveResult = "❌ API token and Jira URL cannot be empty"
+        trimFields()
+        if let fieldError = credentialFieldError(apiToken: apiToken, jiraURL: jiraURL) {
+            saveResult = fieldError
             return
         }
         do {
@@ -251,8 +250,9 @@ struct SettingsView: View {
     }
     
     private func detectUserInfo() {
-        guard trimFields() else {
-            detectedUserInfo = "❌ API token and Jira URL cannot be empty"
+        trimFields()
+        if let fieldError = credentialFieldError(apiToken: apiToken, jiraURL: jiraURL) {
+            detectedUserInfo = fieldError
             return
         }
         isDetectingUser = true
@@ -293,8 +293,9 @@ struct SettingsView: View {
     }
     
     private func testConnection() async {
-        guard trimFields() else {
-            testResult = "❌ API token and Jira URL cannot be empty"
+        trimFields()
+        if let fieldError = credentialFieldError(apiToken: apiToken, jiraURL: jiraURL) {
+            testResult = fieldError
             return
         }
         isTestingConnection = true
@@ -306,6 +307,17 @@ struct SettingsView: View {
         )
         isTestingConnection = false
     }
+}
+
+/// Returns the message to show when the (trimmed) fields must not be saved or used, else nil.
+func credentialFieldError(apiToken: String, jiraURL: String) -> String? {
+    if apiToken.isEmpty || jiraURL.isEmpty {
+        return "❌ API token and Jira URL cannot be empty"
+    }
+    if !TempoService.isSecureJiraURL(jiraURL) {
+        return "❌ The Jira URL must start with https://"
+    }
+    return nil
 }
 
 func runConnectionTest(

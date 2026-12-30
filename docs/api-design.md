@@ -46,6 +46,8 @@ Used to resolve the user's identity from their API token.
 - 403 → `TempoError.forbidden`
 - Other non-200 → `TempoError.apiError(statusCode:)`
 - Network failure → `TempoError.networkError`
+- `jiraURL` not starting with `https://` → `TempoError.insecureURL`, before any request is made
+- Redirect to a non-https address → not followed (`HTTPSOnlyRedirectDelegate`), `TempoError.insecureRedirect`
 
 ### `GET /rest/tempo-timesheets/3/worklogs`
 
@@ -106,6 +108,8 @@ This means `accountId` in the credentials is really a Jira username override, no
 enum TempoError: Error, LocalizedError, Equatable {
     case missingCredentials   // No usable identifier
     case invalidURL           // Malformed jiraURL
+    case insecureURL          // jiraURL is not https://; nothing was sent
+    case insecureRedirect     // Redirect to a non-https address, not followed
     case unauthorized         // HTTP 401
     case forbidden            // HTTP 403
     case networkError         // URLSession failure or unexpected response type

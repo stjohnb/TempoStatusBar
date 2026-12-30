@@ -118,6 +118,8 @@ enum CredentialError: Error {
 enum TempoError: Error, LocalizedError, Equatable {
     case missingCredentials   // identifier empty after /myself lookup
     case invalidURL           // malformed jiraURL
+    case insecureURL          // jiraURL is not https://; nothing was sent
+    case insecureRedirect     // redirect to a non-https address, not followed
     case unauthorized         // HTTP 401
     case forbidden            // HTTP 403
     case networkError         // URLSession failure or non-HTTPURLResponse
@@ -156,7 +158,7 @@ The status bar item's context menu is assembled in `AppDelegate.setupStatusBar()
   2. Calls `fetchLatestWorklog` and reports success or the specific error.
 - **Clear Stored Credentials** (shown only when `stateManager.hasCredentials` is `true`): calls `deleteCredentials()`, which deletes the Keychain item, removes any legacy `UserDefaults` keys, clears all form fields, and resets `warningThreshold` to 7. The deletion posts `.credentialsChanged`, so `AppDelegate` refreshes the status bar immediately.
 
-All credential fields (`apiToken`, `accountId`, `jiraURL`) are whitespace-trimmed before any save or test operation.
+All credential fields (`apiToken`, `accountId`, `jiraURL`) are whitespace-trimmed before any save, auto-detect or test operation, and `credentialFieldError` then refuses an empty token or URL, or a URL that does not start with `https://`.
 
 `ContentView` provides a secondary entry point to settings: when `hasCredentials` is `false`, it renders an "Open Settings" button that opens `SettingsView` as a SwiftUI `.sheet`. This is a separate `SettingsView` instance from the `settingsPopover` in `AppDelegate`; both load and save credentials independently via `CredentialManager.shared`.
 
@@ -169,6 +171,8 @@ All credential fields (`apiToken`, `accountId`, `jiraURL`) are whitespace-trimme
   - `.tempo(.forbidden)` → "Access forbidden…"
   - `.tempo(.apiError(404))` / `.tempo(.missingCredentials)` → "Account not found…"
   - `.tempo(.networkError)` → "Network error…"
+  - `.tempo(.insecureURL)` → "Jira URL must start with https://…"
+  - `.tempo(.insecureRedirect)` → "Jira redirected to a non-https address…"
   - anything else → `error.displayMessage`
   - No credentials at all (`!stateManager.hasCredentials`) → "No credentials configured…"
 - **Normal state:** uses `stateManager.statusBarTitle` (plain text) and an `NSAttributedString` with `stateManager.statusBarColor` (an `NSColor`) for color
@@ -359,7 +363,7 @@ All build jobs sign the `.app` bundle using a Developer ID Application certifica
 
 Tests live in `TempoStatusBarAppTests/`. The custom shell script `run_tests.sh` is used by CI instead of a plain `xcodebuild test` call.
 
-### `WorklogStateManagerTests.swift` — four test classes
+### `WorklogStateManagerTests.swift` — six test classes
 
 | Test class | Coverage |
 |---|---|
@@ -367,6 +371,8 @@ Tests live in `TempoStatusBarAppTests/`. The custom shell script `run_tests.sh` 
 | `ConnectionTestTests` | `runConnectionTest` — Account ID mismatch, case-insensitive match, key-field fallback, nil identity fields, fetch-user-info errors, empty accountId bypass |
 | `CredentialManagerHasStoredCredentialsTests` | `hasStoredCredentials()` before/after save and delete (hits the real Keychain; whole suite is skipped when `TEMPO_SKIP_KEYCHAIN_TESTS=1`, as set on the shared self-hosted CI runners — see [ci-cd.md](ci-cd.md#key-design-decisions)). The same flag also skips `WorklogStateManager.init()`'s startup Keychain/network work, so the ad-hoc-signed test host app never touches the real login keychain when launched on the runner. |
 | `WorklogDaysSinceStartedTests` | `Worklog.daysSinceStarted` — today (0), N days ago, malformed date, ISO8601 with timezone, future date |
+| `TempoServiceHTTPSTests` | `TempoService` over `MockURLProtocol` — non-https Jira URLs refused before any request, https request carries the token, redirect to http refused, `HTTPSOnlyRedirectDelegate`, `isSecureJiraURL` |
+| `CredentialFieldValidationTests` | `credentialFieldError` — empty fields, `http://` URLs (IP address, unqualified host, `.local`), valid `https://` URL |
 
 ### `UpdateCheckerTests.swift` — one test class + `MockURLProtocol`
 

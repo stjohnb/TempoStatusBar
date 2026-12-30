@@ -276,6 +276,25 @@ final class WorklogStateManagerTests: XCTestCase {
         XCTAssertEqual(stateManager.lastError, .tempo(.apiError(statusCode: 500)))
     }
 
+    func testLoadTempoData_InsecureURL_DoesNotRetry() async throws {
+        mockCredentialManager.mockCredentials = CredentialManager.Credentials(
+            apiToken: "test-token", accountId: "test-account",
+            jiraURL: "http://jira.local", warningThreshold: 7)
+        mockTempoService.mockError = TempoError.insecureURL
+        stateManager.hasCredentials = true
+
+        await stateManager.loadTempoData()
+
+        XCTAssertFalse(stateManager.isLoading)
+        XCTAssertEqual(stateManager.lastError, .tempo(.insecureURL))
+        let message = try XCTUnwrap(stateManager.errorMessage)
+        XCTAssertTrue(message.contains("https://"), "Unexpected message: \(message)")
+
+        // Wait past retryDelay (0.05 s) to prove no retry was scheduled
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(mockTempoService.fetchCallCount, 1)
+    }
+
     func testLoadTempoData_NetworkError() async {
         // Given
         let credentials = CredentialManager.Credentials(
@@ -728,6 +747,19 @@ final class ConnectionTestTests: XCTestCase {
         XCTAssertEqual(service.fetchCallCount, 0, "Worklog fetch should be skipped when user info fetch fails")
     }
 
+    func testInsecureURL_ReturnsHTTPSMessage() async {
+        let service = MockTempoService()
+        service.fetchUserInfoError = TempoError.insecureURL
+
+        let result = await runConnectionTest(
+            apiToken: "token", accountId: "someaccount", jiraURL: "http://jira.local",
+            service: service
+        )
+
+        XCTAssertTrue(result.contains("must start with https://"), "Unexpected result: \(result)")
+        XCTAssertEqual(service.fetchCallCount, 0)
+    }
+
     func testEmptyAccountId_SkipsIdentityCheck_ProceedsToWorklogFetch() async {
         let service = MockTempoService()
         // fetchUserInfo should never be called when accountId is empty
@@ -839,5 +871,186 @@ final class WorklogDaysSinceStartedTests: XCTestCase {
         // and the nil-on-negative check would silently pass.
         let future = Calendar.current.date(byAdding: .day, value: 2, to: Date())!
         XCTAssertNil(makeWorklog(dateStarted: isoFormatter.string(from: future)).daysSinceStarted)
+    }
+}
+
+// MARK: - TempoService HTTPS Enforcement Tests
+
+final class TempoServiceHTTPSTests: XCTestCase {
+
+    private let service = TempoService.shared
+
+    /// Runs `body` with `TempoService.shared` answering from `handler` instead of the network.
+    private func withMockSession(
+        handler: @escaping MockURLProtocol.Handler,
+        body: () async throws -> Void
+    ) async throws {
+        MockURLProtocol.handler = handler
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLProtocol.self]
+        service.session = URLSession(configuration: config)
+        defer {
+            service.session = .shared
+            MockURLProtocol.handler = nil
+        }
+        try await body()
+    }
+
+    private func makeResponse(
+        for request: URLRequest, statusCode: Int, headers: [String: String]? = nil
+    ) throws -> HTTPURLResponse {
+        let url = try XCTUnwrap(request.url)
+        return try XCTUnwrap(
+            HTTPURLResponse(url: url, statusCode: statusCode, httpVersion: nil, headerFields: headers)
+        )
+    }
+
+    private func assertThrows(
+        _ expected: TempoError, _ context: String, _ operation: () async throws -> Void
+    ) async {
+        do {
+            try await operation()
+            XCTFail("Expected \(expected) for \(context)")
+        } catch {
+            XCTAssertEqual(error as? TempoError, expected, context)
+        }
+    }
+
+    func testNonHTTPSJiraURL_ThrowsBeforeAnyRequest() async throws {
+        let insecureURLs = [
+            "http://10.0.0.5:8080",
+            "http://jira",
+            "http://jira.local",
+            "http://jira.example.com",
+            "jira.example.com"
+        ]
+        var requestCount = 0
+
+        try await withMockSession(handler: { _ in
+            requestCount += 1
+            throw URLError(.unknown)
+        }, body: {
+            for jiraURL in insecureURLs {
+                await assertThrows(.insecureURL, jiraURL) {
+                    _ = try await service.fetchUserInfo(apiToken: "test-token", jiraURL: jiraURL)
+                }
+                await assertThrows(.insecureURL, jiraURL) {
+                    _ = try await service.fetchLatestWorklog(
+                        apiToken: "test-token", jiraURL: jiraURL, accountId: "alice"
+                    )
+                }
+            }
+        })
+
+        XCTAssertEqual(requestCount, 0, "No request may be sent to a non-https URL")
+    }
+
+    func testHTTPSJiraURL_SendsAuthorizedRequest() async throws {
+        var authorization: String?
+
+        try await withMockSession(handler: { request in
+            authorization = request.value(forHTTPHeaderField: "Authorization")
+            return (Data(#"{"name":"alice"}"#.utf8), try self.makeResponse(for: request, statusCode: 200))
+        }, body: {
+            let user = try await service.fetchUserInfo(
+                apiToken: "test-token", jiraURL: "https://jira.example.com"
+            )
+            XCTAssertEqual(user?.name, "alice")
+        })
+
+        XCTAssertEqual(authorization, "Bearer test-token")
+    }
+
+    func testRedirectToHTTP_ThrowsInsecureRedirect() async throws {
+        try await withMockSession(handler: { request in
+            let headers = ["Location": "http://jira.example.com/x"]
+            return (Data(), try self.makeResponse(for: request, statusCode: 302, headers: headers))
+        }, body: {
+            await assertThrows(.insecureRedirect, "http Location") {
+                _ = try await service.fetchUserInfo(
+                    apiToken: "test-token", jiraURL: "https://jira.example.com"
+                )
+            }
+        })
+    }
+
+    func testUnfollowedRedirectToHTTPS_ThrowsApiError() async throws {
+        try await withMockSession(handler: { request in
+            let headers = ["Location": "https://jira.example.com/x"]
+            return (Data(), try self.makeResponse(for: request, statusCode: 302, headers: headers))
+        }, body: {
+            await assertThrows(.apiError(statusCode: 302), "https Location") {
+                _ = try await service.fetchUserInfo(
+                    apiToken: "test-token", jiraURL: "https://jira.example.com"
+                )
+            }
+        })
+    }
+
+    /// Returns the request the delegate lets through for a redirect to `target`.
+    private func followedRequest(redirectingTo target: String) throws -> URLRequest? {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let original = URLRequest(url: try XCTUnwrap(URL(string: "https://jira.example.com")))
+        let redirected = URLRequest(url: try XCTUnwrap(URL(string: target)))
+        let response = try makeResponse(for: original, statusCode: 302)
+
+        var completionCount = 0
+        var followed: URLRequest?
+        HTTPSOnlyRedirectDelegate().urlSession(
+            session,
+            task: session.dataTask(with: original),
+            willPerformHTTPRedirection: response,
+            newRequest: redirected,
+            completionHandler: { request in
+                completionCount += 1
+                followed = request
+            }
+        )
+        XCTAssertEqual(completionCount, 1)
+        return followed
+    }
+
+    func testRedirectDelegate_RefusesHTTP() throws {
+        XCTAssertNil(try followedRequest(redirectingTo: "http://jira.example.com/x"))
+    }
+
+    func testRedirectDelegate_FollowsHTTPS() throws {
+        let followed = try followedRequest(redirectingTo: "https://jira.example.com/x")
+        XCTAssertEqual(followed?.url?.absoluteString, "https://jira.example.com/x")
+    }
+
+    func testIsSecureJiraURL() {
+        for jiraURL in ["https://x", "HTTPS://x", "  https://x \n"] {
+            XCTAssertTrue(TempoService.isSecureJiraURL(jiraURL), jiraURL)
+        }
+        for jiraURL in ["http://x", "ftp://x", "", "jira.example.com"] {
+            XCTAssertFalse(TempoService.isSecureJiraURL(jiraURL), jiraURL)
+        }
+    }
+}
+
+// MARK: - credentialFieldError Tests
+
+final class CredentialFieldValidationTests: XCTestCase {
+
+    func testEmptyFields_ReturnEmptyMessage() {
+        let expected = "❌ API token and Jira URL cannot be empty"
+        XCTAssertEqual(credentialFieldError(apiToken: "", jiraURL: "https://jira.example.com"), expected)
+        XCTAssertEqual(credentialFieldError(apiToken: "test-token", jiraURL: ""), expected)
+    }
+
+    func testHTTPURLs_ReturnHTTPSMessage() {
+        for jiraURL in ["http://10.0.0.5:8080", "http://jira", "http://jira.local"] {
+            XCTAssertEqual(
+                credentialFieldError(apiToken: "test-token", jiraURL: jiraURL),
+                "❌ The Jira URL must start with https://",
+                jiraURL
+            )
+        }
+    }
+
+    func testHTTPSURL_ReturnsNil() {
+        XCTAssertNil(credentialFieldError(apiToken: "test-token", jiraURL: "https://jira.example.com"))
     }
 }

@@ -45,8 +45,9 @@ reads on a 200 ms tick.
 | Status detail | `ContentView` popover | GTK4 status window |
 | Errors | `TempoError` / `CredentialError` | same-named `thiserror` enums |
 
-`TempoError` is case-for-case with the Swift enum apart from `InsecureUrl`
-(non-`https://` URL) and `DecodeFailed`. Swift folds a decode failure into `networkError`; here that would wrongly drive
+`TempoError` is case-for-case with the Swift enum apart from
+`DecodeFailed` here and `insecureRedirect` there (a refused redirect to http is
+a `NetworkError` here). Swift folds a decode failure into `networkError`; here that would wrongly drive
 the transport backoff loop, so it gets its own case.
 
 The API contract is identical to the macOS app — see

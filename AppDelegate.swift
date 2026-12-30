@@ -240,6 +240,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     button.toolTip = "Account not found. Click to open settings and check your Account ID."
                 case .tempo(.networkError):
                     button.toolTip = "Network error. Check your internet connection."
+                case .tempo(.insecureURL):
+                    button.toolTip = "Jira URL must start with https://. Click to open settings and fix the Jira URL."
+                case .tempo(.insecureRedirect):
+                    button.toolTip = "Jira redirected to a non-https address. Check the Jira URL in settings."
                 default:
                     button.toolTip = "Error: \(error.displayMessage)"
                 }

@@ -52,6 +52,19 @@ upgrade. Later Keychain-identity migrations (UserDefaults→Keychain, and the
 pre-#95→post-#95 service rename) both had to define an explicit migration
 path for this reason — see [OVERVIEW.md](../OVERVIEW.md#credential-storage).
 
+### The Jira API token must never be sent over a non-https connection
+
+Settings must refuse a Jira URL that does not start with `https://`, stored
+credentials with such a URL must not be used for a request, and a redirect to
+a non-https address must not be followed. The user must see an error that
+names the cause.
+
+**Why:** #clw_01MB202GFPKJ0HWDG6EX3K5HAA — the app relied only on App
+Transport Security, which Apple documents as not covering IP addresses,
+unqualified host names or `.local` hosts, so a Jira URL of that form could
+have sent the token in cleartext. Serves the "Keep credentials safe" goal in
+[PRODUCT.md](../PRODUCT.md#goals).
+
 ## Non-goals & rejected ideas
 
 ### A UI warning about insecure credential storage, without a migration story

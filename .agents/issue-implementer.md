@@ -54,7 +54,7 @@ You are implementing approved plans for **TempoStatusBarApp**. Read
 - Refactors beyond the plan's named changes.
 - Reformatting or comment cleanup.
 - Adding error handling for paths the plan didn't call out.
-- Modifying `.mcp-claws.json`.
+- Creating or committing `.mcp-claws.json` (it is gitignored and must stay untracked).
 
 ## When stuck
 
