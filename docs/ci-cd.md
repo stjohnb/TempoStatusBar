@@ -86,7 +86,7 @@ Runs on `[container, linux]`. Steps: Checkout + `setup-nix` + the Trivy pair des
 
 After the DMG is uploaded to S3, a step posts (or updates) a comment on the PR. This only runs for non-fork PRs (`github.event.pull_request.head.repo.full_name == github.repository`) because fork PRs get no write token (nor OIDC access for the upload).
 
-**Implementation:** a `/usr/bin/python3` heredoc (no nix or `jq` on the Mac) builds and parses the JSON, but every HTTP call goes through `/usr/bin/curl` (the system python3 speaks TLS 1.2 only and Traefik is moving to a TLS 1.3 minimum); the token reaches curl via a `-K -` config on stdin, never argv. It lists `GET $API_URL/repos/$REPO/issues/$PR/comments?page=N&limit=50` page by page until an empty page, finds the comment whose body contains the marker, and PATCHes `/repos/$REPO/issues/comments/{id}` or POSTs a new comment. It matches on the marker rather than the author because Forgejo's API user object has no `type: "Bot"` field.
+**Implementation:** a `/usr/bin/python3` heredoc (no nix or `jq` on the Mac) builds and parses the JSON, but every HTTP call goes through `/usr/bin/curl` (the system python3 speaks TLS 1.2 only and Traefik is moving to a TLS 1.3 minimum); the token reaches curl via a `-K -` config on stdin, never argv. It fetches `GET $API_URL/repos/$REPO/issues/$PR/comments` once (Forgejo ignores `page`/`limit` on this endpoint and always returns every comment, so paging would loop forever), finds the comment whose body contains the marker, and PATCHes `/repos/$REPO/issues/comments/{id}` or POSTs a new comment. It matches on the marker rather than the author because Forgejo's API user object has no `type: "Bot"` field.
 
 **Comment identity:** An HTML marker `<!-- pr-build-comment -->` is embedded in the comment body, so there is exactly one build comment per PR regardless of how many pushes are made.
 
@@ -143,7 +143,7 @@ If the gate goes red, fix the dependency rather than loosening the gate.
 
 | Job | Runner | Description |
 |---|---|---|
-| `build-and-test` | `[container, linux]` | `cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → `cargo build --release --locked` |
+| `build-and-test` | `[container, linux]` | `cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → `cargo build --release --locked` → the same build with `--no-default-features` (guards the static, GUI-less release) |
 | `security-scan` | `[container, linux]` | Trivy scan from the repo root (see [Trivy gating](#trivy-gating)) |
 
 Every step runs through `nix $NIX_FLAGS develop ..# --command …` from the

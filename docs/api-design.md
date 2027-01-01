@@ -5,7 +5,8 @@ call, debugging auth or identifier-resolution behavior, or handling a new
 HTTP error case. For general app architecture or state management, read
 [OVERVIEW.md](OVERVIEW.md) instead.
 
-Product requirements: [product/status-monitoring.md](product/status-monitoring.md)
+Product requirements: [product/status-monitoring.md](product/status-monitoring.md),
+[product/macos-app.md](product/macos-app.md) (https only)
 
 ## Overview
 
@@ -139,5 +140,6 @@ This differs from normal operation: during regular refresh, `/myself` is only ca
 
 1. Add the method to `TempoService` (the concrete class).
 2. Add the method signature to `TempoServiceProtocol` if it needs to be called from `WorklogStateManager` (required for testability).
-3. Follow the existing pattern: construct URL from `jiraURL`, add Bearer auth header, handle HTTP status codes explicitly before attempting `JSONDecoder`.
-4. Wrap all non-`TempoError` errors as `TempoError.networkError` at the catch boundary.
+3. Send it through `performAuthorizedRequest`, never a hand-built `URLRequest`. That one method refuses a non-`https://` URL before the token is attached, adds the Bearer header, passes `HTTPSOnlyRedirectDelegate`, maps HTTP statuses before decoding and wraps every non-`TempoError` as `TempoError.networkError`.
+4. Test it with `MockURLProtocol` (defined in `UpdateCheckerTests.swift`) by replacing `TempoService.shared.session`, and restore `.shared` afterwards; `TempoServiceHTTPSTests` shows the pattern.
+5. For a host other than the configured Jira URL, follow [observability.md](observability.md#what-every-change-adds).

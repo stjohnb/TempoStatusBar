@@ -202,6 +202,12 @@ protocol TempoServiceProtocol { ... }
 
 The real singletons (`CredentialManager.shared`, `TempoService.shared`) are the defaults. Tests inject `MockCredentialManager` and `MockTempoService` by setting `stateManager.credentialManager` and `stateManager.tempoService` after calling `stateManager.resetForTesting()`.
 
+Below that protocol, `TempoService.session` (default `.shared`) can be replaced with a `MockURLProtocol`-backed session to test the real request path.
+
+### HTTPS Only
+
+The Jira token is never sent over cleartext. `TempoService.isSecureJiraURL` is the macOS rule, applied both by the Settings field check and inside the request path (so a stored `http://` URL is covered), and redirects to non-https addresses are refused. The Linux crate enforces the same rule separately. A stored `http://` URL is left in the Keychain untouched; the user fixes it in Settings. See [api-design.md](api-design.md) for the request path and errors.
+
 ### Popover Sizing
 
 Two `NSPopover` instances are created in `AppDelegate.setupStatusBar()`. Each popover's `contentSize` **must match** the SwiftUI `.frame(width:height:)` declared in the corresponding view, otherwise macOS anchors the popover based on the declared size and the extra content overflows into the menu bar area.
@@ -309,7 +315,7 @@ User-facing configuration is platform-specific.
 
 | Field | Description | Default |
 |---|---|---|
-| Jira Instance URL | Base URL, e.g. `https://yourcompany.atlassian.net` | — |
+| Jira Instance URL | Base URL, e.g. `https://yourcompany.atlassian.net`; must be `https://` | — |
 | API Token | Jira Personal Access Token | — |
 | Account ID | Jira username (optional; auto-detected via `/myself`) | — |
 | Warning Threshold | Days before warning state activates | 7 |
@@ -361,7 +367,7 @@ All build jobs sign the `.app` bundle using a Developer ID Application certifica
 
 ## Testing
 
-Tests live in `TempoStatusBarAppTests/`. The custom shell script `run_tests.sh` is used by CI instead of a plain `xcodebuild test` call.
+Tests live in `TempoStatusBarAppTests/`. The custom shell script `run_tests.sh` is used by CI instead of a plain `xcodebuild test` call. The Xcode project lists each test file explicitly, so a new test file also needs `project.pbxproj` entries; adding classes to an existing file avoids hand-editing it.
 
 ### `WorklogStateManagerTests.swift` — six test classes
 

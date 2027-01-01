@@ -276,6 +276,11 @@ readelf -l ./result/bin/tempo-statusbar | grep -c INTERP   # expect 0
 ./result/bin/tempo-statusbar --version
 ```
 
+Keep `--locked`. A lock-file update branched before another dependency PR can
+squash-merge with no conflict yet leave `Cargo.lock` inconsistent on `main`,
+even though both PRs passed CI. The `--locked` build on `main` is what catches
+it; the fix is to repoint the stale entries, not to run a broad `cargo update`.
+
 `run_tests.sh` remains macOS-only — it drives `xcodebuild`. Rust tests live in
 `#[cfg(test)]` modules and are pure functions only: nothing constructs a
 `TrayService` or a `keyring::Entry`, and nothing executes a `token_command`,

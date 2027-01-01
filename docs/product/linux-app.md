@@ -50,6 +50,14 @@ because the crate's dependency graph already made that the easiest thing to
 build correctly (no system cert store, no libdbus, one file), avoiding the
 maintenance burden of per-distro packages for a personal project.
 
+### The Linux app must never send the Jira API token over a non-https connection
+
+A Jira URL that does not start with `https://` must be refused wherever it is
+entered or used, including through a redirect.
+
+**Why:** the token must never travel in cleartext; #clw_01MB202GFPKJ0HWDG6EX3K5HAA
+names this behaviour as the one the macOS app had to match.
+
 ## Non-goals & rejected ideas
 
 None recorded beyond the deliberate scope cuts already listed in
